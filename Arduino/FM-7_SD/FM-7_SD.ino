@@ -1,4 +1,8 @@
 //2024. 3.12 sd-card再挿入時の初期化処理を追加
+//fm7-sd-patches: 5Ah LOADBLOCK (block read, one handshake per byte), fast handshake with
+//direct port I/O on the ATmega328 (Pro Mini) and options with FM7SD.TXT on the SD card
+//(FAST, FOLDERS: SDIR lists folders, AUTORUN), 5Bh GETCONFIG, 5Ch SETFAST. Commands 50h-59h
+//unchanged.
 //
 #include "SdFat.h"
 #include <SPI.h>
@@ -31,9 +35,144 @@ unsigned int w_len1,w_len2;
 // ファイル名は、ロングファイルネーム形式対応
 boolean eflg;
 
+// Handshake I/O, two modes chosen at run time with FAST= in FM7SD.TXT (see cfg_read()):
+// original mode: digitalRead/digitalWrite, as the original firmware;
+// fast mode (ATmega328 only): data (PB, PA) and FLG with direct port I/O on the same pins
+// (FLG = PC0, PA0-PA3 = PC2-PC5, PB0-PB5 = PD2-PD7, PB6-PB7 = PB0-PB1, PB2 = SD card CS is
+// kept), the data lines get SETTLE_US before FLG/after CHK.
+// CHK is always polled with digitalRead, a single read as the original firmware: a version
+// that read CHK from the port as well (also with a 16-read filter) hung on the real FM-NEW7
+// (EXEC &HFE02 once, LOADM at "Searching").
+#define SETTLE_US    3
+#define CHK_STABLE   1
+#if defined(__AVR_ATmega328P__)
+#define FAST_PORTS   1
+#else
+#define FAST_PORTS   0
+#endif
+boolean fastio = false;
+#define CHK_HIGH()   (digitalRead(CHKPIN) == HIGH)
+#define FLG_HIGH()   flg_set(true)
+#define FLG_LOW()    flg_set(false)
+#define PA_READ()    pa_read()
+#define PB_WRITE(v)  pb_write(v)
+#define SETTLE()     settle()
+
+void flg_set(boolean high){
+#if FAST_PORTS
+  if (fastio){
+    if (high){
+      PORTC |= _BV(0);
+    } else {
+      PORTC &= ~_BV(0);
+    }
+    return;
+  }
+#endif
+  digitalWrite(FLGPIN,high ? HIGH : LOW);
+}
+
+byte pa_read(void){
+#if FAST_PORTS
+  if (fastio){
+    return (PINC >> 2) & 0x0F;
+  }
+#endif
+  return digitalRead(PA0PIN)+digitalRead(PA1PIN)*2+digitalRead(PA2PIN)*4+digitalRead(PA3PIN)*8;
+}
+
+void pb_write(byte v){
+#if FAST_PORTS
+  if (fastio){
+    PORTD = (PORTD & 0x03) | (v << 2);
+    PORTB = (PORTB & 0xFC) | (v >> 6);
+    return;
+  }
+#endif
+  digitalWrite(PB0PIN,v&0x01);
+  digitalWrite(PB1PIN,(v>>1)&0x01);
+  digitalWrite(PB2PIN,(v>>2)&0x01);
+  digitalWrite(PB3PIN,(v>>3)&0x01);
+  digitalWrite(PB4PIN,(v>>4)&0x01);
+  digitalWrite(PB5PIN,(v>>5)&0x01);
+  digitalWrite(PB6PIN,(v>>6)&0x01);
+  digitalWrite(PB7PIN,(v>>7)&0x01);
+}
+
+void settle(void){
+#if FAST_PORTS
+  if (fastio){
+    delayMicroseconds(SETTLE_US);
+  }
+#endif
+}
+
+//FM7SD.TXT in the root of the SD card: options, one per line, # starts a comment, the last
+//line of each option wins; no file or no line = default.
+//  FAST=ON|OFF      fast handshake (direct port I/O) for everything (default OFF)
+//  FOLDERS=ON|OFF   SDIR lists folders too, as the original firmware (default OFF)
+//  AUTORUN=ON|OFF   SDIR: the number key starts the file (resident code of fm7-sd-patches,
+//                   which asks with 5Bh GETCONFIG; default ON)
+//Read at start-up and at every LOADFILEOPEN (FAST), SDIR (FOLDERS) and GETCONFIG.
+#define CFG_FAST    1
+#define CFG_FOLDERS 2
+#define CFG_AUTORUN 4
+#define CFG_DEFAULT CFG_AUTORUN
+
+char upper(char c);
+
+byte cfg_read(void){
+  byte cfg = CFG_DEFAULT;
+  char line[24];
+  File f = SD.open("FM7SD.TXT", FILE_READ);
+  if (f){
+    while (f.available()){
+      byte n = 0;
+      int c;
+      boolean comment = false;
+      while ((c = f.read()) >= 0 && c != '\n'){
+        if (c == '#'){
+          comment = true;                // ignore the rest of the line
+        }
+        if (!comment && n < sizeof(line) - 1 && c > ' '){
+          line[n++] = upper(c);         // blanks removed, upper case
+        }
+      }
+      line[n] = 0;
+      byte bit = 0;
+      char *p = line;
+      if (strncmp(p, "FAST=", 5) == 0){
+        bit = CFG_FAST; p += 5;
+      } else if (strncmp(p, "FOLDERS=", 8) == 0){
+        bit = CFG_FOLDERS; p += 8;
+      } else if (strncmp(p, "AUTORUN=", 8) == 0){
+        bit = CFG_AUTORUN; p += 8;
+      }
+      if (bit != 0 && strcmp(p, "ON") == 0){
+        cfg |= bit;
+      } else if (bit != 0 && strcmp(p, "OFF") == 0){
+        cfg &= ~bit;
+      }
+    }
+    f.close();
+  }
+  return cfg;
+}
+
+//5Ch SETFAST: 0 original, 1 fast, FFh = FAST= of FM7SD.TXT again (benchmark of bench/)
+byte fast_force = 0xFF;
+
+void fastio_select(void){
+  boolean fast = (fast_force == 0xFF) ? ((cfg_read() & CFG_FAST) != 0) : (fast_force != 0);
+  fastio = fast && FAST_PORTS;
+}
+
 void sdinit(void){
   // SD初期化
-  if( !SD.begin(CABLESELECTPIN,8) )
+  // fm7-sd-patches: the original SD.begin(CABLESELECTPIN,8) asks SdFat 2 for at most 8 Hz, that is
+  // the slowest SPI clock (F_CPU/128 = 125 kHz, about 33 ms per 512-byte sector). 8 MHz first,
+  // the original call if the card does not start.
+  if( !SD.begin(CABLESELECTPIN,SD_SCK_MHZ(8)) && !SD.begin(CABLESELECTPIN,8) )
   {
 ////    Serial.println("Failed : SD.begin");
     eflg = true;
@@ -80,22 +219,36 @@ void setup(){
 //SETSコマンドでSAVE用ファイル名を指定なくSAVEされた場合のデフォルトファイル名を設定
   strcpy(w_name,"default.bim");
   sdinit();
+  if (eflg == false){
+    fastio_select();
+  }
+}
+
+//CHK level wait: the level must be read CHK_STABLE times in a row
+void wait_chk(boolean high){
+  byte n = 0;
+  while (n < CHK_STABLE){
+    if ((CHK_HIGH() != 0) == high){
+      n++;
+    } else {
+      n = 0;
+    }
+  }
 }
 
 //4BIT受信
 byte rcv4bit(void){
 //HIGHになるまでループ
-  while(digitalRead(CHKPIN) != HIGH){
-  }
+  wait_chk(true);
+  SETTLE();
 //受信
-  byte j_data = digitalRead(PA0PIN)+digitalRead(PA1PIN)*2+digitalRead(PA2PIN)*4+digitalRead(PA3PIN)*8;
+  byte j_data = PA_READ();
 //FLGをセット
-  digitalWrite(FLGPIN,HIGH);
+  FLG_HIGH();
 //LOWになるまでループ
-  while(digitalRead(CHKPIN) == HIGH){
-  }
+  wait_chk(false);
 //FLGをリセット
-  digitalWrite(FLGPIN,LOW);
+  FLG_LOW();
   return(j_data);
 }
 
@@ -114,22 +267,14 @@ void snd1byte(byte i_data){
 //下位ビットから8ビット分をセット
 ////  Serial.print("send:");
 ////  Serial.println(i_data,HEX);
-  digitalWrite(PB0PIN,(i_data)&0x01);
-  digitalWrite(PB1PIN,(i_data>>1)&0x01);
-  digitalWrite(PB2PIN,(i_data>>2)&0x01);
-  digitalWrite(PB3PIN,(i_data>>3)&0x01);
-  digitalWrite(PB4PIN,(i_data>>4)&0x01);
-  digitalWrite(PB5PIN,(i_data>>5)&0x01);
-  digitalWrite(PB6PIN,(i_data>>6)&0x01);
-  digitalWrite(PB7PIN,(i_data>>7)&0x01);
-  digitalWrite(FLGPIN,HIGH);
+  PB_WRITE(i_data);
+  SETTLE();
+  FLG_HIGH();
 //HIGHになるまでループ
-  while(digitalRead(CHKPIN) != HIGH){
-  }
-  digitalWrite(FLGPIN,LOW);
+  wait_chk(true);
+  FLG_LOW();
 //LOWになるまでループ
-  while(digitalRead(CHKPIN) == HIGH){
-  }
+  wait_chk(false);
 }
 
 //小文字->大文字
@@ -246,6 +391,7 @@ void dirlist(void){
 //状態コード送信(OK)
     snd1byte(0x00);
 
+    boolean dirs = (cfg_read() & CFG_FOLDERS) != 0;
     File entry =  file2.openNextFile();
     int cntl2 = 0;
     unsigned int br_chk =0;
@@ -256,8 +402,8 @@ void dirlist(void){
         entry.getName(f_name,36);
         unsigned int lp1=0;
 //一件送信
-//比較文字列でファイルネームを先頭から比較して一致するものだけを出力
-        if (f_match(f_name,c_name)){
+//比較文字列でファイルネームを先頭から比較して一致するものだけを出力 (folders are not listed)
+        if ((dirs || !entry.isDirectory()) && f_match(f_name,c_name)){
 //sdir[]にf_nameを保存
           strcpy(sdir[cntl2],f_name);
           snd1byte(0x30+cntl2);
@@ -296,7 +442,11 @@ void dirlist(void){
 //page*表示件数
             while(cntl2 < page*10){
               entry =  file2.openNextFile();
-              if (f_match(f_name,c_name)){
+              if (!entry){
+                break;
+              }
+              entry.getName(f_name,36);
+              if ((dirs || !entry.isDirectory()) && f_match(f_name,c_name)){
                 cntl2++;
               }
             }
@@ -370,6 +520,24 @@ void load1byte(void){
   }      
 }
 
+//loadblock: length (high byte, low byte) from the FM-7, then that many bytes of the open
+//file, one handshake each; past the end of the file 00 is sent. The file is closed at its end.
+void loadblock(void){
+  unsigned int len = rcv1byte();
+  len = len * 256 + rcv1byte();
+  for (unsigned int lp1 = 0;lp1 < len;lp1++){
+    byte rdata = 0;
+    if (file_r == true){
+      rdata = file_r.read();
+      r_count++;
+      if (f_length == r_count){
+        file_r.close();
+      }
+    }
+    snd1byte(rdata);
+  }
+}
+
 //save1byte、OPENしているファイルに1Byteを受信し書込み
 void save1byte(void){
   int rdata = rcv1byte();
@@ -398,6 +566,8 @@ void loadopen(void){
 //DOSファイル名取得
   receive_name(m_name);
   addbin(m_name,f_name);
+//handshake mode (FM7SD.TXT, read again: the card may have changed), between two handshakes
+  fastio_select();
 ////  Serial.print("SETL_f_name:");
 ////  Serial.println(f_name);
 //ファイルが存在しなければERROR
@@ -513,6 +683,26 @@ void loop()
 ////    Serial.println("LOAD FILE NOT OPEN");
           snd1byte(0xff);
         }
+        break;
+//5AhでLOADBLOCK (fm7-sd-patches)
+      case 0x5A:
+        if(file_r == true){
+          snd1byte(0x00);
+          loadblock();
+        } else{
+          snd1byte(0xff);
+        }
+        break;
+//5BhでGETCONFIG (fm7-sd-patches): status 0, then the options of FM7SD.TXT (CFG_ bits)
+      case 0x5B:
+        snd1byte(0x00);
+        snd1byte(cfg_read());
+        break;
+//5ChでSETFAST (fm7-sd-patches): status 0, then the mode byte (0, 1, FFh); applied at once
+      case 0x5C:
+        snd1byte(0x00);
+        fast_force = rcv1byte();
+        fastio_select();
         break;
 //57hでSAVE1BYTE
       case 0x57:

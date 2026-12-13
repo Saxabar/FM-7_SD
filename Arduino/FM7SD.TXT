@@ -1,0 +1,9 @@
+# FM7SD.TXT - copy to the root of the SD card (firmware of fm7-sd-patches only).
+# One option per line, ON or OFF; # starts a comment; no file or no line = default.
+#   FAST     fast handshake for everything (default OFF)
+#   FOLDERS  SDIR lists folders too, as the original firmware (default OFF)
+#   AUTORUN  SDIR: the number key starts the game, RUN"" or LOADM"",,R
+#            (needs the @BOOT_IPL_FM-7.BIN of bootipl/; default ON)
+FAST=ON
+FOLDERS=OFF
+AUTORUN=ON

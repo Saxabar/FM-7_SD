@@ -4,6 +4,45 @@
 ![TITLE2](https://github.com/yanataka60/FM-7_SD/blob/main/jpeg/TITLE2.jpg)
 ![TITLE3](https://github.com/yanataka60/FM-7_SD/blob/main/jpeg/TITLE3.jpg)
 
+## Changes in this fork (Saxabar)
+
+Firmware `Arduino/FM-7_SD/FM-7_SD.ino` and resident code `program/boot_ipl_FM7/@BOOT_IPL_FM-7.bin`
+(FM-7; the FM-8 files, the BOOT-ROM, the simplified version in EXTRA-program and SDINIT for
+DISK-BASIC/CMT are unchanged: they use only the original commands, so they should work with the new
+firmware (not tested), without the SDIR autostart). Tested on a real FM-NEW7 with an FM-7_SD Rev 3.0 board.
+
+- **SD card clock**: the original `SD.begin(CABLESELECTPIN,8)` asks SdFat 2 for 8 Hz, so SPI runs at the
+  slowest clock (125 kHz). Now `SD_SCK_MHZ(8)`, with the original call as fallback if the card does not start.
+  Loading is much faster.
+- **`FM7SD.TXT`** in the root of the SD card (example in `Arduino/FM7SD.TXT`), one option per line, ON or OFF:
+  - `FAST` fast handshake (direct port I/O on the ATmega328) for everything (default OFF);
+  - `FOLDERS` SDIR also lists folders, as the original firmware (default OFF: files only);
+  - `AUTORUN` SDIR: the number key starts the chosen file (default ON, see below).
+- **SDIR starts the file**: with the new `@BOOT_IPL_FM-7.bin`, after the number key the resident code reads the
+  tape header and runs `RUN""` (BASIC) or `LOADM"",,R` (machine code); data files are only selected, as before.
+  `SETL` still only selects. Programs that check the typed line (e.g. Choplifter) still need `SETL` and
+  `LOADM"",,R` on two lines.
+- **Smaller resident code**: shorter error messages (`SD ERROR`, `NOT FOUND`, `OPEN ERROR`, `MISSING "`, `ERROR`)
+  and shared code: 943 bytes with the new SDIR (original 932).
+- **New commands** (the original firmware answers `F4h`, so programs can fall back):
+  - `5Ah` LOADBLOCK: status 0, then the FM-7 sends the length (high, low byte) and receives the bytes, one
+    handshake each (past the end of the file: 0). About 3 times faster than one `56h` per byte.
+  - `5Bh` GETCONFIG: status 0, then the options of `FM7SD.TXT` (bit 0 FAST, 1 FOLDERS, 2 AUTORUN).
+  - `5Ch` SETFAST: status 0, then the FM-7 sends 0 (original handshake), 1 (fast) or `FFh` (back to `FM7SD.TXT`).
+- Fixed: going back a page in SDIR with `B`.
+
+Read benchmark on the real FM-NEW7 (64 KB, new firmware):
+
+| Handshake | Command | Seconds | Bytes/s |
+|---|---|---|---|
+| fast | `5Ah` blocks | 5.88 | 11145 |
+| fast | `56h` per byte | 20.76 | 3156 |
+| original | `5Ah` blocks | 9.2 | 7123 |
+| original | `56h` per byte | 29.06 | 2254 |
+
+The original firmware (SD at 125 kHz) is much slower still. Plain `LOAD`/`LOADM` through the BIOS hook use `56h`
+per byte; programs patched to read with `5Ah` (game loaders) get the speed of the first rows.
+
 　FM-8、FM-7、FM-77シリーズでSD-CARDからロード、セーブ機能を実現するものです。
 
 　対応できるBASICのバージョンは、FM-8はF-BASICV1.0(ROM-BASIC、DISK-VERSIONとも)、FM-7以降はF-BASICV3.0(ROM-BASIC、DISK-VERSIONとも)です。
