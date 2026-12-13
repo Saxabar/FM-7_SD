@@ -282,27 +282,40 @@ AUTO	LDA		#$5B		;GETCONFIG (firmware of fm7-sd-patches): AUTORUN=OFF in FM7SD.TX
 		JSR		RCVBYTE		;options, bit 2 = AUTORUN
 		BITA	#$04
 		BEQ		AUTO8		;off: only selected
-AUTO0	LDA		#$56		;LOAD1BYTE
-		JSR		SNDBYTE
-		JSR		RCVBYTE
-		TSTA
-		BNE		AUTO8		;end of file
-		JSR		RCVBYTE
+AUTO0	LDX		#4096		;bytes looked at: tape noise can come before the leader
+AUTON	CLRB				;B = 0: no leader byte just before
+AUTOS	LEAX	-1,X
+		BEQ		AUTOX		;no tape header in the first 4 KB
+		BSR		GETB
 		CMPA	#$FF		;leader
-		BEQ		AUTO0
-		CMPA	#$01		;block start
-		BNE		AUTO8
-		LDB		#12			;3C 00 14, name, file type
-AUTO1	LDA		#$56
-		JSR		SNDBYTE
-		JSR		RCVBYTE
-		TSTA
-		BNE		AUTO8
-		JSR		RCVBYTE
+		BEQ		AUTOF
+		CMPA	#$01		;block start, after the leader
+		BNE		AUTON
+		TSTB
+		BEQ		AUTOS
+		LEAY	HDR,PCR
+		LDB		#3
+AUTOH	BSR		GETB		;3C 00 14
+		CMPA	,Y+
+		BNE		AUTON
+		DECB
+		BNE		AUTOH
+		LDB		#9			;name, file type
+AUTO1	BSR		GETB
 		DECB
 		BNE		AUTO1
 		BRA		AUTO9
-AUTO8	RTS				;not a tape file: only selected (as before)
+AUTOF	LDB		#1
+		BRA		AUTOS
+GETB	LDA		#$56		;LOAD1BYTE
+		JSR		SNDBYTE
+		JSR		RCVBYTE
+		TSTA
+		BNE		GETBE		;end of file
+		JMP		RCVBYTE
+GETBE	LEAS	2,S
+AUTOX
+AUTO8	RTS				;not a tape file, or AUTORUN=OFF: only selected (as before)
 AUTO9	PSHS	A			;file type
 		LDX		#LBUF		;name received from SDIR, ended by $0A
 		CLRB
@@ -355,6 +368,7 @@ AUTO7	RTS
 AUTOE	LEAS	1,S
 		LBRA	ERRC
 
+HDR		FCB		$3C,$00,$14				;tape header block: type 0, 20 bytes
 RUNCMD	FCB		$3A,$88,$22,$22,$00			;:RUN""
 LDMCMD	FCB		$3A,$AB,$4D,$22,$22,$2C,$2C,$52,$00	;:LOADM"",,R
 

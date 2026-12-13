@@ -3,7 +3,7 @@
 0795: 8b05         		ADDA	#5			;拡張コマンド数+5
 0797: b70203       		STA		EXTNUM
 079A: be0204       		LDX		EXTTBL		;X <- 旧拡張コマンドTBLアドレス
-079D: 338d035c     		LEAU	NEWTBL,PCR	;U <- 新拡張コマンドTBLアドレス
+079D: 338d0375     		LEAU	NEWTBL,PCR	;U <- 新拡張コマンドTBLアドレス
 07A1: ff0204       		STU		EXTTBL		;拡張コマンドTBLポインタ <- 新拡張コマンドTBLアドレス
 07A4: a680         COPY	LDA		,X+			;拡張コマンドTBLをコピー
 07A6: a7c0         		STA		,U+
@@ -16,8 +16,8 @@
 07B5: 26fa         		BNE		COPY2
 07B7: 308d0025     		LEAX	NEWTRN,PCR		;追加コマンド判定ルーチンアドレス
 07BB: bf0210       		STX		EXTTRN		;拡張コマンド判定後のジャンプ先アドレスポインタを追加コマンド判定ルーチンアドレスに書き換え
-07BE: 308d0256     BIOSF	LEAX	BIOSR,PCR
-07C2: 338d0271     		LEAU	MSG1,PCR
+07BE: 308d026f     BIOSF	LEAX	BIOSR,PCR
+07C2: 338d028a     		LEAU	MSG1,PCR
 07C6: 160177       		LBRA	HOOK
 07C9: 534449       CMDS	FCC		/SDI/
 07CC: d2           		FCB		'R+$80
@@ -105,12 +105,12 @@
 0888: 26f8         		BNE		DL91
 088A: 8e053f       		LDX		#LBUF
 088D: bdd90f       		JSR		LOUT1
-0890: 308d01b7     		LEAX	MSG3,PCR
+0890: 308d01d0     		LEAX	MSG3,PCR
 0894: bdd90f       		JSR		LOUT1		;SETLしたことを表示
 0897: bdfe08       		JSR		RCVBYTE		;状態取得読み飛ばし
 089A: bdfe08       		JSR		RCVBYTE		;状態取得読み飛ばし
 089D: 1600bd       		LBRA	AUTO		;start the chosen file
-08A0: 308d01e8     DL5		LEAX	MSGKEY,PCR		;一時停止して一文字入力待ち
+08A0: 308d0201     DL5		LEAX	MSGKEY,PCR		;一時停止して一文字入力待ち
 08A4: bdd90f       		JSR		LOUT1		;HIT ANT KEY表示
 08A7: bddb54       DL6		JSR		INPUT1
 08AA: 811b         		CMPA	#$1B
@@ -142,10 +142,10 @@
 08DC: 26fb         		BNE		ERRNM1
 08DE: 86f5         ERRNM2	LDA		#$F5		;NOT DOUBLE QUOTATION表示
 08E0: 160066       		LBRA	ERRC
-08E3: 338d0164     		LEAU	MSG3,PCR	;LOAD FILE SET OK!
+08E3: 338d017d     		LEAU	MSG3,PCR	;LOAD FILE SET OK!
 08E7: 8653         		LDA		#$53
 08E9: 2006         		BRA		SETX
-08EB: 338d0170     		LEAU	MSG4,PCR	;SAVE FILE SET OK!
+08EB: 338d0189     		LEAU	MSG4,PCR	;SAVE FILE SET OK!
 08EF: 8654         		LDA		#$54
 08F1: 3440         SETX	PSHS	U
 08F3: bdfe05       		JSR		SNDBYTE		;Aレジスタのコマンドコードを送信
@@ -177,16 +177,16 @@
 0929: 20a2         		BRA		ERRNAME
 092B: 3262         SETXE	LEAS	2,S
 092D: 201a         		BRA		ERRC
-092F: 308d00e5     		LEAX	BIOSR,PCR
-0933: 338d013c     		LEAU	MSG5,PCR	;SD ON OK!
+092F: 308d00fe     		LEAX	BIOSR,PCR
+0933: 338d0155     		LEAU	MSG5,PCR	;SD ON OK!
 0937: 2007         		BRA		HOOK
 0939: 8ef17d       		LDX		#$F17D		;BIOS通常処理
-093C: 338d013f     		LEAU	MSG6,PCR	;CMT ON OK!
+093C: 338d0158     		LEAU	MSG6,PCR	;CMT ON OK!
 0940: 9fdf         HOOK	STX		<BIOSV+1	;($DF) <- BIOS hook
 0942: 1f31         		TFR		U,X
 0944: 0fbf         PMSG	CLR		<FILENO		;($00BF) <- 0 画面出力へ設定
 0946: 7ed90f       		JMP		LOUT1		;message X, then back to BASIC
-0949: 308d0166     ERRC	LEAX	ERRTBL,PCR
+0949: 308d017f     ERRC	LEAX	ERRTBL,PCR
 094D: e680         ERRC1	LDB		,X+			;error code, 0 = end of the table
 094F: 27f3         		BEQ		PMSG		;any other code: ERROR
 0951: 3404         		PSHS	B
@@ -202,122 +202,135 @@
 0966: 2607         		BNE		AUTO0
 0968: bdfe08       		JSR		RCVBYTE		;options, bit 2 = AUTORUN
 096B: 8504         		BITA	#$04
-096D: 272b         		BEQ		AUTO8		;off: only selected
-096F: 8656         AUTO0	LDA		#$56		;LOAD1BYTE
-0971: bdfe05       		JSR		SNDBYTE
-0974: bdfe08       		JSR		RCVBYTE
-0977: 4d           		TSTA
-0978: 2620         		BNE		AUTO8		;end of file
-097A: bdfe08       		JSR		RCVBYTE
-097D: 81ff         		CMPA	#$FF		;leader
-097F: 27ee         		BEQ		AUTO0
-0981: 8101         		CMPA	#$01		;block start
-0983: 2615         		BNE		AUTO8
-0985: c60c         		LDB		#12			;3C 00 14, name, file type
-0987: 8656         AUTO1	LDA		#$56
-0989: bdfe05       		JSR		SNDBYTE
-098C: bdfe08       		JSR		RCVBYTE
-098F: 4d           		TSTA
-0990: 2608         		BNE		AUTO8
-0992: bdfe08       		JSR		RCVBYTE
-0995: 5a           		DECB
-0996: 26ef         		BNE		AUTO1
-0998: 2001         		BRA		AUTO9
-099A: 39           AUTO8	RTS				;not a tape file: only selected (as before)
-099B: 3402         AUTO9	PSHS	A			;file type
-099D: 8e053f       		LDX		#LBUF		;name received from SDIR, ended by $0A
-09A0: 5f           		CLRB
-09A1: a685         AUTO2	LDA		B,X
-09A3: 2707         		BEQ		AUTO3
-09A5: 810a         		CMPA	#$0A
-09A7: 2703         		BEQ		AUTO3
-09A9: 5c           		INCB
-09AA: 20f5         		BRA		AUTO2
-09AC: c105         AUTO3	CMPB	#5			;drop ".BIM" (names up to 32 characters + ".BIM")
-09AE: 2518         		BLO		AUTO4
-09B0: 3a           		ABX
-09B1: ec1c         		LDD		-4,X
-09B3: 10832e42     		CMPD	#$2E42		;".B"
-09B7: 260a         		BNE		AUTO35
-09B9: ec1e         		LDD		-2,X
-09BB: 1083494d     		CMPD	#$494D		;"IM"
-09BF: 2602         		BNE		AUTO35
-09C1: 301c         		LEAX	-4,X
-09C3: 1f10         AUTO35	TFR		X,D
-09C5: 83053f       		SUBD	#LBUF
-09C8: 8653         AUTO4	LDA		#$53		;LOADFILEOPEN
-09CA: bdfe05       		JSR		SNDBYTE
-09CD: bdfe08       		JSR		RCVBYTE
-09D0: 4d           		TSTA
-09D1: 2632         		BNE		AUTOE
-09D3: bdfe05       		JSR		SNDBYTE		;A = 0: go on
-09D6: 1f98         		TFR		B,A
-09D8: 4c           		INCA
-09D9: bdfe05       		JSR		SNDBYTE		;characters + terminator
-09DC: 8e053f       		LDX		#LBUF
-09DF: a680         AUTO5	LDA		,X+
-09E1: bdfe05       		JSR		SNDBYTE
-09E4: 5a           		DECB
-09E5: 26f8         		BNE		AUTO5
-09E7: 4f           		CLRA
-09E8: bdfe05       		JSR		SNDBYTE
-09EB: bdfe08       		JSR		RCVBYTE
-09EE: 4d           		TSTA
-09EF: 2614         		BNE		AUTOE
-09F1: 3502         		PULS	A
-09F3: 308d0013     		LEAX	RUNCMD,PCR
-09F7: 4d           		TSTA
-09F8: 2708         		BEQ		AUTO6
-09FA: 308d0011     		LEAX	LDMCMD,PCR
-09FE: 8102         		CMPA	#2
-0A00: 2602         		BNE		AUTO7
-0A02: 9fd9         AUTO6	STX		<TXTPTR		;the line goes on with the command
-0A04: 39           AUTO7	RTS
-0A05: 3261         AUTOE	LEAS	1,S
-0A07: 16ff3f       		LBRA	ERRC
-0A0A: 3a88222200   RUNCMD	FCB		$3A,$88,$22,$22,$00			;:RUN""
-0A0F: 3aab4d22222c2c5200 LDMCMD	FCB		$3A,$AB,$4D,$22,$22,$2C,$2C,$52,$00	;:LOADM"",,R
-0A18: 347f         BIOSR	PSHS	U,Y,X,DP,D,CC
-0A1A: e684         		LDB		,X				;B <- RQNO
-0A1C: c101         		CMPB	#1
-0A1E: 270e         		BEQ		BIOSR1
-0A20: c102         		CMPB	#2				;RQNOが2なら1Byte書出し処理へ
-0A22: 270d         		BEQ		BIOSR2
-0A24: c103         		CMPB	#3				;RQNOが3なら1Byte読み込み処理へ
-0A26: 270c         		BEQ		BIOSR3
-0A28: 357f         		PULS	CC,D,DP,X,Y,U
-0A2A: 6e9ffbfa     		JMP		[RETADD]		;以外なら本来のBIOS処理継続
-0A2E: 7efe0b       BIOSR1	JMP		MOTOR
-0A31: 7efe0e       BIOSR2	JMP		WRITE1BYTE
-0A34: 7efe11       BIOSR3	JMP		READ1BYTE
-0A37: 464d2d375f5344205245414459204f4b21 MSG1	FCC		/FM-7_SD READY OK!/
-0A48: 0d0a00       		FCB		$0D,$0A,$00
-0A4B: 4c4f41442046494c4520534554204f4b21 MSG3	FCC		/LOAD FILE SET OK!/
-0A5C: 0d0a00       		FCB		$0D,$0A,$00
-0A5F: 534156452046494c4520534554204f4b21 MSG4	FCC		/SAVE FILE SET OK!/
-0A70: 0d0a00       		FCB		$0D,$0A,$00
-0A73: 5344204f4e204f4b21 MSG5	FCC		/SD ON OK!/
-0A7C: 0d0a00       		FCB		$0D,$0A,$00
-0A7F: 434d54204f4e204f4b21 MSG6	FCC		/CMT ON OK!/
+096D: 2741         		BEQ		AUTO8		;off: only selected
+096F: 8e1000       AUTO0	LDX		#4096		;bytes looked at: tape noise can come before the leader
+0972: 5f           AUTON	CLRB				;B = 0: no leader byte just before
+0973: 301f         AUTOS	LEAX	-1,X
+0975: 2739         		BEQ		AUTOX		;no tape header in the first 4 KB
+0977: 8d27         		BSR		GETB
+0979: 81ff         		CMPA	#$FF		;leader
+097B: 271f         		BEQ		AUTOF
+097D: 8101         		CMPA	#$01		;block start, after the leader
+097F: 26f1         		BNE		AUTON
+0981: 5d           		TSTB
+0982: 27ef         		BEQ		AUTOS
+0984: 318d0098     		LEAY	HDR,PCR
+0988: c603         		LDB		#3
+098A: 8d14         AUTOH	BSR		GETB		;3C 00 14
+098C: a1a0         		CMPA	,Y+
+098E: 26e2         		BNE		AUTON
+0990: 5a           		DECB
+0991: 26f7         		BNE		AUTOH
+0993: c609         		LDB		#9			;name, file type
+0995: 8d09         AUTO1	BSR		GETB
+0997: 5a           		DECB
+0998: 26fb         		BNE		AUTO1
+099A: 2015         		BRA		AUTO9
+099C: c601         AUTOF	LDB		#1
+099E: 20d3         		BRA		AUTOS
+09A0: 8656         GETB	LDA		#$56		;LOAD1BYTE
+09A2: bdfe05       		JSR		SNDBYTE
+09A5: bdfe08       		JSR		RCVBYTE
+09A8: 4d           		TSTA
+09A9: 2603         		BNE		GETBE		;end of file
+09AB: 7efe08       		JMP		RCVBYTE
+09AE: 3262         GETBE	LEAS	2,S
+09B0: 39           AUTO8	RTS				;not a tape file, or AUTORUN=OFF: only selected (as before)
+09B1: 3402         AUTO9	PSHS	A			;file type
+09B3: 8e053f       		LDX		#LBUF		;name received from SDIR, ended by $0A
+09B6: 5f           		CLRB
+09B7: a685         AUTO2	LDA		B,X
+09B9: 2707         		BEQ		AUTO3
+09BB: 810a         		CMPA	#$0A
+09BD: 2703         		BEQ		AUTO3
+09BF: 5c           		INCB
+09C0: 20f5         		BRA		AUTO2
+09C2: c105         AUTO3	CMPB	#5			;drop ".BIM" (names up to 32 characters + ".BIM")
+09C4: 2518         		BLO		AUTO4
+09C6: 3a           		ABX
+09C7: ec1c         		LDD		-4,X
+09C9: 10832e42     		CMPD	#$2E42		;".B"
+09CD: 260a         		BNE		AUTO35
+09CF: ec1e         		LDD		-2,X
+09D1: 1083494d     		CMPD	#$494D		;"IM"
+09D5: 2602         		BNE		AUTO35
+09D7: 301c         		LEAX	-4,X
+09D9: 1f10         AUTO35	TFR		X,D
+09DB: 83053f       		SUBD	#LBUF
+09DE: 8653         AUTO4	LDA		#$53		;LOADFILEOPEN
+09E0: bdfe05       		JSR		SNDBYTE
+09E3: bdfe08       		JSR		RCVBYTE
+09E6: 4d           		TSTA
+09E7: 2632         		BNE		AUTOE
+09E9: bdfe05       		JSR		SNDBYTE		;A = 0: go on
+09EC: 1f98         		TFR		B,A
+09EE: 4c           		INCA
+09EF: bdfe05       		JSR		SNDBYTE		;characters + terminator
+09F2: 8e053f       		LDX		#LBUF
+09F5: a680         AUTO5	LDA		,X+
+09F7: bdfe05       		JSR		SNDBYTE
+09FA: 5a           		DECB
+09FB: 26f8         		BNE		AUTO5
+09FD: 4f           		CLRA
+09FE: bdfe05       		JSR		SNDBYTE
+0A01: bdfe08       		JSR		RCVBYTE
+0A04: 4d           		TSTA
+0A05: 2614         		BNE		AUTOE
+0A07: 3502         		PULS	A
+0A09: 308d0016     		LEAX	RUNCMD,PCR
+0A0D: 4d           		TSTA
+0A0E: 2708         		BEQ		AUTO6
+0A10: 308d0014     		LEAX	LDMCMD,PCR
+0A14: 8102         		CMPA	#2
+0A16: 2602         		BNE		AUTO7
+0A18: 9fd9         AUTO6	STX		<TXTPTR		;the line goes on with the command
+0A1A: 39           AUTO7	RTS
+0A1B: 3261         AUTOE	LEAS	1,S
+0A1D: 16ff29       		LBRA	ERRC
+0A20: 3c0014       HDR		FCB		$3C,$00,$14				;tape header block: type 0, 20 bytes
+0A23: 3a88222200   RUNCMD	FCB		$3A,$88,$22,$22,$00			;:RUN""
+0A28: 3aab4d22222c2c5200 LDMCMD	FCB		$3A,$AB,$4D,$22,$22,$2C,$2C,$52,$00	;:LOADM"",,R
+0A31: 347f         BIOSR	PSHS	U,Y,X,DP,D,CC
+0A33: e684         		LDB		,X				;B <- RQNO
+0A35: c101         		CMPB	#1
+0A37: 270e         		BEQ		BIOSR1
+0A39: c102         		CMPB	#2				;RQNOが2なら1Byte書出し処理へ
+0A3B: 270d         		BEQ		BIOSR2
+0A3D: c103         		CMPB	#3				;RQNOが3なら1Byte読み込み処理へ
+0A3F: 270c         		BEQ		BIOSR3
+0A41: 357f         		PULS	CC,D,DP,X,Y,U
+0A43: 6e9ffbfa     		JMP		[RETADD]		;以外なら本来のBIOS処理継続
+0A47: 7efe0b       BIOSR1	JMP		MOTOR
+0A4A: 7efe0e       BIOSR2	JMP		WRITE1BYTE
+0A4D: 7efe11       BIOSR3	JMP		READ1BYTE
+0A50: 464d2d375f5344205245414459204f4b21 MSG1	FCC		/FM-7_SD READY OK!/
+0A61: 0d0a00       		FCB		$0D,$0A,$00
+0A64: 4c4f41442046494c4520534554204f4b21 MSG3	FCC		/LOAD FILE SET OK!/
+0A75: 0d0a00       		FCB		$0D,$0A,$00
+0A78: 534156452046494c4520534554204f4b21 MSG4	FCC		/SAVE FILE SET OK!/
 0A89: 0d0a00       		FCB		$0D,$0A,$00
-0A8C: 53454c4543543a302d39204e4558543a414e59204241434b3a4220425245414b3a455343 MSGKEY	FCC		/SELECT:0-9 NEXT:ANY BACK:B BREAK:ESC/
-0AB0: 0d0a00       		FCB		$0D,$0A,$00
-0AB3: f0           ERRTBL	FCB		$F0
-0AB4: 5344204552524f52 		FCC		/SD ERROR/
-0ABC: 0d0a00       		FCB		$0D,$0A,$00
-0ABF: f1           		FCB		$F1
-0AC0: 4e4f5420464f554e44 		FCC		/NOT FOUND/
+0A8C: 5344204f4e204f4b21 MSG5	FCC		/SD ON OK!/
+0A95: 0d0a00       		FCB		$0D,$0A,$00
+0A98: 434d54204f4e204f4b21 MSG6	FCC		/CMT ON OK!/
+0AA2: 0d0a00       		FCB		$0D,$0A,$00
+0AA5: 53454c4543543a302d39204e4558543a414e59204241434b3a4220425245414b3a455343 MSGKEY	FCC		/SELECT:0-9 NEXT:ANY BACK:B BREAK:ESC/
 0AC9: 0d0a00       		FCB		$0D,$0A,$00
-0ACC: f2           		FCB		$F2
-0ACD: 4f50454e204552524f52 		FCC		/OPEN ERROR/
-0AD7: 0d0a00       		FCB		$0D,$0A,$00
-0ADA: f4           		FCB		$F4
-0ADB: 434d44204552524f52 		FCC		/CMD ERROR/
-0AE4: 0d0a00       		FCB		$0D,$0A,$00
-0AE7: f5           		FCB		$F5
-0AE8: 4d495353494e472022 		FCC		/MISSING "/
-0AF1: 0d0a00       		FCB		$0D,$0A,$00
-0AF4: 00           		FCB		0
-0AF5: 4552524f52   		FCC		/ERROR/
-0AFA: 0d0a00       		FCB		$0D,$0A,$00
-0AFD: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 NEWTBL	RMB		64
+0ACC: f0           ERRTBL	FCB		$F0
+0ACD: 5344204552524f52 		FCC		/SD ERROR/
+0AD5: 0d0a00       		FCB		$0D,$0A,$00
+0AD8: f1           		FCB		$F1
+0AD9: 4e4f5420464f554e44 		FCC		/NOT FOUND/
+0AE2: 0d0a00       		FCB		$0D,$0A,$00
+0AE5: f2           		FCB		$F2
+0AE6: 4f50454e204552524f52 		FCC		/OPEN ERROR/
+0AF0: 0d0a00       		FCB		$0D,$0A,$00
+0AF3: f4           		FCB		$F4
+0AF4: 434d44204552524f52 		FCC		/CMD ERROR/
+0AFD: 0d0a00       		FCB		$0D,$0A,$00
+0B00: f5           		FCB		$F5
+0B01: 4d495353494e472022 		FCC		/MISSING "/
+0B0A: 0d0a00       		FCB		$0D,$0A,$00
+0B0D: 00           		FCB		0
+0B0E: 4552524f52   		FCC		/ERROR/
+0B13: 0d0a00       		FCB		$0D,$0A,$00
+0B16: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 NEWTBL	RMB		64

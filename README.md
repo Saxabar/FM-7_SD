@@ -20,10 +20,12 @@ firmware (not tested), without the SDIR autostart). Tested on a real FM-NEW7 wit
   - `AUTORUN` SDIR: the number key starts the chosen file (default ON, see below).
 - **SDIR starts the file**: with the new `@BOOT_IPL_FM-7.bin`, after the number key the resident code reads the
   tape header and runs `RUN""` (BASIC) or `LOADM"",,R` (machine code); data files are only selected, as before.
+  Tape noise before the leader (common in files converted from real tapes) is skipped: the header is looked for
+  in the first 4 KB (simulated, not yet tested on the real machine).
   `SETL` still only selects. Programs that check the typed line (e.g. Choplifter) still need `SETL` and
   `LOADM"",,R` on two lines.
 - **Smaller resident code**: shorter error messages (`SD ERROR`, `NOT FOUND`, `OPEN ERROR`, `MISSING "`, `ERROR`)
-  and shared code: 943 bytes with the new SDIR (original 932).
+  and shared code: 968 bytes with the new SDIR (original 932).
 - **New commands** (the original firmware answers `F4h`, so programs can fall back):
   - `5Ah` LOADBLOCK: status 0, then the FM-7 sends the length (high, low byte) and receives the bytes, one
     handshake each (past the end of the file: 0). About 3 times faster than one `56h` per byte.
